@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>派對線上交換禮物抽籤系統 🎁</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            warmCream: '#FDFBF7',
+            pineGreen: '#1E463A',
+            pineDark: '#132E26',
+            coralRed: '#D9433B',
+            coralDark: '#B8322B',
+            amberGold: '#D99B26',
+            softGold: '#FDF6E7',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FDFBF7;
+      background-image: radial-gradient(#E6DEC8 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.96) translateY(6px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes pulseGift {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      25% { transform: scale(1.08) rotate(-4deg); }
+      75% { transform: scale(1.08) rotate(4deg); }
+    }
+    .animate-gift {
+      animation: pulseGift 1.2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen text-stone-800 antialiased flex flex-col justify-between">
+
+  <!-- 頂部節日裝飾條 -->
+  <div class="w-full h-2 bg-gradient-to-r from-pineGreen via-coralRed to-amberGold"></div>
+
+  <!-- 全域輕量提示框 (取代 alert) -->
+  <div id="toast-box" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl shadow-xl text-sm font-semibold transition-all duration-300 flex items-center gap-2 max-w-[92vw]">
+    <span id="toast-icon">ℹ️</span>
+    <span id="toast-msg">提示訊息</span>
+  </div>
+
+  <!-- 身分確認 / 查看已抽結果自訂彈窗 (取代 confirm) -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-stone-100 animate-pop text-center">
+      <div id="modal-emoji" class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-softGold border border-amber-200 flex items-center justify-center text-3xl">
+        🕵️
+      </div>
+      <h3 id="modal-title" class="text-xl font-bold text-stone-800 mb-2">
+        確認你是「<span id="modal-person-name" class="text-coralRed">某某</span>」本人嗎？
+      </h3>
+      <p id="modal-desc" class="text-sm text-stone-500 mb-6 leading-relaxed">
+        為保持派對驚喜與公平，請勿代抽或偷看其他朋友的抽籤結果喔！
+      </p>
+      <div class="flex gap-3">
+        <button type="button" id="modal-cancel-btn" class="flex-1 py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 font-semibold text-sm transition-colors">
+          返回
+        </button>
+        <button type="button" id="modal-confirm-btn" class="flex-1 py-3 px-4 rounded-xl bg-pineGreen hover:bg-pineDark text-white font-bold text-sm shadow-md transition-colors">
+          確認本人
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主容器 -->
+  <main class="w-full max-w-md mx-auto px-4 py-6 sm:py-9 flex-grow flex flex-col justify-center">
+
+    <!-- 標題區 -->
+    <header class="text-center mb-5">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-white border border-amber-200 shadow-sm mb-2.5 text-3xl">
+        🎁
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-black text-pineGreen tracking-tight">
+        派對線上交換禮物抽籤
+      </h1>
+      <p class="text-xs sm:text-sm text-stone-500 mt-1">
+        免連線・零伺服器・接力狀態碼同步籤池
+      </p>
+    </header>
+
+    <!-- 離線安全運行狀態微標 -->
+    <div class="mb-4 flex items-center justify-center gap-2 text-xs text-pineGreen font-medium bg-emerald-50/90 border border-emerald-200/70 py-1.5 px-3.5 rounded-full mx-auto">
+      <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+      <span>100% 本機即時演算・無需網路伺服器</span>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 視圖 1：首頁雙入口 (接力抽籤 / 發起新抽籤)  -->
+    <!-- ========================================== -->
+    <section id="view-home" class="bg-white rounded-3xl shadow-xl shadow-stone-200/60 border border-stone-100 overflow-hidden animate-pop">
+      
+      <!-- 頂部切換分頁按鈕 -->
+      <div class="grid grid-cols-2 bg-stone-100/80 p-1.5 m-4 rounded-2xl">
+        <button type="button" id="tab-relay" class="py-2.5 px-3 rounded-xl font-bold text-sm transition-all bg-white text-pineGreen shadow-xs">
+          🔑 貼上狀態碼抽籤
+        </button>
+        <button type="button" id="tab-create" class="py-2.5 px-3 rounded-xl font-bold text-sm transition-all text-stone-500 hover:text-stone-800">
+          ✨ 發起新抽籤
+        </button>
+      </div>
+
+      <!-- 分頁 A：接力抽籤（貼上群組最新狀態碼） -->
+      <div id="panel-relay" class="px-6 pb-7 pt-2">
+        <div class="text-center mb-4">
+          <h2 class="text-lg font-bold text-stone-800">貼上群組的「最新狀態碼」</h2>
+          <p class="text-xs text-stone-500 mt-1">將朋友在群組分享的狀態碼（或整段進度訊息）貼在下方即可載入最新籤池</p>
+        </div>
+
+        <div class="mb-4">
+          <textarea 
+            id="input-relay-code" 
+            rows="4"
+            placeholder="在此貼上狀態碼（或直接貼上整段群組接力訊息，系統會自動擷取代碼）..." 
+            class="w-full p-3.5 text-xs sm:text-sm font-mono rounded-2xl bg-stone-50 border-2 border-stone-200 focus:bg-white focus:border-pineGreen focus:ring-4 focus:ring-pineGreen/10 outline-none text-stone-700 transition-all resize-none"
+          ></textarea>
+          <div class="flex justify-end mt-1.5">
+            <button type="button" id="btn-clear-relay" class="text-xs text-stone-400 hover:text-stone-600 font-medium">
+              清空內容
+            </button>
+          </div>
+        </div>
+
+        <button type="button" id="btn-load-relay" class="w-full py-4 px-6 rounded-2xl bg-pineGreen hover:bg-pineDark active:scale-[0.99] text-white font-bold text-base shadow-lg shadow-emerald-900/15 transition-all flex items-center justify-center gap-2">
+          <span>載入抽籤進度</span>
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path></svg>
+        </button>
+      </div>
+
+      <!-- 分頁 B：發起人建立新抽籤 -->
+      <div id="panel-create" class="hidden px-6 pb-7 pt-2">
+        <div class="mb-3">
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-bold text-stone-600">輸入參加者名單（預設 4 人，最少 3 人）</label>
+            <span id="create-count-badge" class="text-xs font-semibold text-pineGreen bg-emerald-50 px-2.5 py-0.5 rounded-full">4 人</span>
+          </div>
+          <div id="create-names-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+            <!-- 動態產生輸入框 -->
+          </div>
+        </div>
+
+        <button type="button" id="btn-add-member" class="w-full py-2.5 px-3 rounded-xl border border-dashed border-stone-300 text-stone-500 hover:border-pineGreen hover:text-pineGreen text-xs font-bold mb-5 transition-colors">
+          + 新增參加者
+        </button>
+
+        <button type="button" id="btn-create-draw" class="w-full py-4 px-6 rounded-2xl bg-coralRed hover:bg-coralDark active:scale-[0.99] text-white font-bold text-base shadow-lg shadow-red-200 transition-all">
+          ✨ 建立抽籤並開始
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- 視圖 2：抽籤大廳與籤池進度 (Lobby View)      -->
+    <!-- ========================================== -->
+    <section id="view-lobby" class="hidden space-y-4 animate-pop">
+      
+      <!-- 籤池即時狀態卡 -->
+      <div class="bg-white rounded-3xl shadow-lg shadow-stone-200/50 border border-stone-100 p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="text-xs font-semibold text-stone-400 block">目前籤池剩餘名額</span>
+            <span id="lobby-pool-count" class="text-xl sm:text-2xl font-black text-coralRed">籤池剩餘：4 / 4 個名額</span>
+          </div>
+          <button type="button" id="btn-copy-lobby-relay" class="py-2.5 px-3.5 rounded-xl bg-softGold hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-xs transition-colors flex items-center gap-1">
+            📋 複製最新狀態碼
+          </button>
+        </div>
+
+        <!-- 進度條 -->
+        <div class="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden mb-2">
+          <div id="lobby-progress-bar" class="h-full bg-gradient-to-r from-pineGreen to-emerald-500 transition-all duration-500" style="width: 0%"></div>
+        </div>
+        <div class="flex justify-between text-xs text-stone-500 font-medium">
+          <span id="lobby-drawn-summary">已完成：0 人</span>
+          <span id="lobby-undrawn-summary">待抽籤：4 人</span>
+        </div>
+      </div>
+
+      <!-- 參加者名單選擇卡片 -->
+      <div class="bg-white rounded-3xl shadow-xl shadow-stone-200/60 border border-stone-100 p-5 sm:p-6">
+        <h2 class="text-base font-bold text-stone-800 mb-1">
+          👇 請點選「你自己的名字」進行抽籤
+        </h2>
+        <p class="text-xs text-stone-500 mb-4 leading-relaxed">
+          抽完後你的送禮對象會立即從籤池剔除，並產生新的接力狀態碼傳給下一位朋友。
+        </p>
+
+        <div id="lobby-members-grid" class="grid grid-cols-1 gap-2.5">
+          <!-- 動態渲染每位成員狀態按鈕 -->
+        </div>
+
+        <div class="mt-5 pt-4 border-t border-stone-100 text-center">
+          <button type="button" id="btn-back-home" class="text-xs font-semibold text-stone-400 hover:text-stone-600 transition-colors">
+            ← 返回首頁（貼上其他狀態碼 / 重新建立）
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- 視圖 3：個人動態剔除抽籤與接力碼生成        -->
+    <!-- ========================================== -->
+    <section id="view-personal" class="hidden bg-white rounded-3xl shadow-xl shadow-stone-200/60 border border-stone-100 p-6 sm:p-7 text-center animate-pop">
+      
+      <div class="inline-block px-3 py-1 rounded-full bg-softGold text-amber-800 text-xs font-bold border border-amber-200 mb-2">
+        個人專屬抽籤視角
+      </div>
+
+      <h2 class="text-2xl font-black text-stone-800 mb-2">
+        嗨，<span id="personal-user-name" class="text-coralRed">朋友</span>！
+      </h2>
+
+      <!-- 階段 A：確認開始抽籤 -->
+      <div id="personal-stage-ready">
+        <p id="personal-pool-hint" class="text-xs sm:text-sm text-stone-600 mb-6 leading-relaxed bg-stone-50 p-3.5 rounded-2xl border border-stone-100">
+          籤池已自動排除你本人與已被抽走的對象！
+        </p>
+
+        <div class="w-24 h-24 mx-auto mb-6 rounded-3xl bg-gradient-to-br from-emerald-50 to-amber-50 border border-amber-200/60 flex items-center justify-center text-5xl shadow-inner animate-gift">
+          🎁
+        </div>
+
+        <button type="button" id="btn-execute-draw" class="w-full py-4 px-6 rounded-2xl bg-coralRed hover:bg-coralDark active:scale-[0.98] text-white font-bold text-lg shadow-lg shadow-red-200 transition-all">
+          確認我是 <span id="btn-draw-name">本人</span>，開始抽籤 ✨
+        </button>
+      </div>
+
+      <!-- 階段 B：動態逐一剔除候選人動畫 -->
+      <div id="personal-stage-rolling" class="hidden py-3">
+        <p class="text-xs font-bold text-pineGreen tracking-wider uppercase mb-3">
+          正在從剩餘籤池中逐一剔除其他候選人...
+        </p>
+        <div class="py-6 px-4 rounded-2xl bg-stone-50 border-2 border-amberGold mb-4 shadow-inner">
+          <div id="rolling-display-name" class="text-3xl font-black text-stone-800">
+            ？？？
+          </div>
+        </div>
+        <div id="rolling-candidates-pills" class="flex flex-wrap justify-center gap-2">
+          <!-- 動態顯示被劃掉的候選人 -->
+        </div>
+      </div>
+
+      <!-- 階段 C：抽籤結果與接力分享區 -->
+      <div id="personal-stage-done" class="hidden animate-pop text-left">
+        
+        <!-- 揭曉送禮對象卡片 -->
+        <div class="p-5 rounded-3xl bg-gradient-to-b from-softGold to-amber-50/80 border-2 border-amberGold/70 mb-5 text-center">
+          <span class="text-xs font-bold text-amber-800 block mb-1">🎉 你的送禮對象是：</span>
+          <div id="personal-result-target" class="text-3xl sm:text-4xl font-black text-pineGreen my-2.5 tracking-wide">
+            【某某某】
+          </div>
+          <span class="inline-block text-xs text-stone-600 bg-white/95 px-3 py-1 rounded-full border border-amber-200 font-medium">
+            📸 請立即截圖保存，切勿劇透給其他人喔！
+          </span>
+        </div>
+
+        <!-- 接力傳遞區（核心功能） -->
+        <div id="relay-next-box" class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 mb-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-extrabold text-pineGreen">📤 下一步：傳送最新進度給群組</span>
+            <span id="relay-remaining-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-pineGreen border border-emerald-200">
+              剩餘 3 人未抽
+            </span>
+          </div>
+          <p id="relay-instruction-text" class="text-xs text-stone-600 mb-3 leading-relaxed">
+            你的送禮對象已從籤池剔除！請點擊下方按鈕複製最新進度訊息並貼回群組，讓下一位朋友接力抽籤：
+          </p>
+
+          <!-- 唯讀展示最新狀態碼 -->
+          <div class="mb-3">
+            <input 
+              type="text" 
+              id="output-updated-code" 
+              readonly 
+              class="w-full py-2 px-3 rounded-xl bg-white border border-emerald-200 text-xs font-mono text-stone-600 select-all outline-none"
+            />
+          </div>
+
+          <button type="button" id="btn-copy-relay-msg" class="w-full py-3.5 px-4 rounded-xl bg-pineGreen hover:bg-pineDark active:scale-[0.99] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2">
+            <span>📋 一鍵複製進度訊息（貼回群組給下一位）</span>
+          </button>
+        </div>
+
+      </div>
+
+      <button type="button" id="btn-back-to-lobby" class="mt-3 w-full py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-sm transition-colors">
+        ← 返回抽籤大廳查看最新進度
+      </button>
+    </section>
+
+  </main>
+
+  <!-- 頁尾 -->
+  <footer class="text-center py-4 px-4 text-xs text-stone-400">
+    純前端錯位排列演算・異地非同步接力抽籤・零資料外洩風險
+  </footer>
+
+  <!-- ========================================== -->
+  <!-- 核心演算法與狀態碼編解碼邏輯 (100% Client)  -->
+  <!-- ========================================== -->
+  <script>
+    /**
+     * 應用程式狀態結構 (gameState):
+     * {
+     *   p: string[],    // participants: 參加者名字陣列 ["小明", "小華", "阿傑", "美美"]
+     *   t: number[],    // targets: 錯位排列後對應的目標索引 [2, 3, 0, 1]
+     *   d: number[]     // drawn: 0 = 尚未抽籤, 1 = 已完成抽籤 (目標已從籤池剔除)
+     * }
+     */
+    let gameState = null;
+    let selectedPersonIdx = null;
+    let modalMode = 'draw'; // 'draw' | 'review'
+
+    // DOM 元素綁定
+    const viewHome = document.getElementById('view-home');
+    const viewLobby = document.getElementById('view-lobby');
+    const viewPersonal = document.getElementById('view-personal');
+
+    const tabRelay = document.getElementById('tab-relay');
+    const tabCreate = document.getElementById('tab-create');
+    const panelRelay = document.getElementById('panel-relay');
+    const panelCreate = document.getElementById('panel-create');
+
+    const inputRelayCode = document.getElementById('input-relay-code');
+    const btnClearRelay = document.getElementById('btn-clear-relay');
+    const btnLoadRelay = document.getElementById('btn-load-relay');
+
+    const createNamesList = document.getElementById('create-names-list');
+    const createCountBadge = document.getElementById('create-count-badge');
+    const btnAddMember = document.getElementById('btn-add-member');
+    const btnCreateDraw = document.getElementById('btn-create-draw');
+
+    const lobbyPoolCount = document.getElementById('lobby-pool-count');
+    const btnCopyLobbyRelay = document.getElementById('btn-copy-lobby-relay');
+    const lobbyProgressBar = document.getElementById('lobby-progress-bar');
+    const lobbyDrawnSummary = document.getElementById('lobby-drawn-summary');
+    const lobbyUndrawnSummary = document.getElementById('lobby-undrawn-summary');
+    const lobbyMembersGrid = document.getElementById('lobby-members-grid');
+    const btnBackHome = document.getElementById('btn-back-home');
+
+    const personalUserName = document.getElementById('personal-user-name');
+    const personalStageReady = document.getElementById('personal-stage-ready');
+    const personalPoolHint = document.getElementById('personal-pool-hint');
+    const btnExecuteDraw = document.getElementById('btn-execute-draw');
+    const btnDrawName = document.getElementById('btn-draw-name');
+
+    const personalStageRolling = document.getElementById('personal-stage-rolling');
+    const rollingDisplayName = document.getElementById('rolling-display-name');
+    const rollingCandidatesPills = document.getElementById('rolling-candidates-pills');
+
+    const personalStageDone = document.getElementById('personal-stage-done');
+    const personalResultTarget = document.getElementById('personal-result-target');
+    const relayRemainingBadge = document.getElementById('relay-remaining-badge');
+    const relayInstructionText = document.getElementById('relay-instruction-text');
+    const outputUpdatedCode = document.getElementById('output-updated-code');
+    const btnCopyRelayMsg = document.getElementById('btn-copy-relay-msg');
+    const btnBackToLobby = document.getElementById('btn-back-to-lobby');
+
+    const confirmModal = document.getElementById('confirm-modal');
+    const modalEmoji = document.getElementById('modal-emoji');
+    const modalTitle = document.getElementById('modal-title');
+    const modalDesc = document.getElementById('modal-desc');
+    const modalCancelBtn = document.getElementById('modal-cancel-btn');
+    const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+
+    /**
+     * 顯示輕量提示訊息 (取代 alert)
+     */
+    let toastTimer = null;
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-box');
+      const icon = document.getElementById('toast-icon');
+      const text = document.getElementById('toast-msg');
+
+      text.textContent = msg;
+      box.className = 'fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl shadow-xl text-sm font-semibold transition-all duration-300 flex items-center gap-2 max-w-[92vw]';
+
+      if (type === 'error') {
+        box.classList.add('bg-red-600', 'text-white');
+        icon.textContent = '⚠️';
+      } else if (type === 'success') {
+        box.classList.add('bg-pineGreen', 'text-white');
+        icon.textContent = '✅';
+      } else {
+        box.classList.add('bg-stone-800', 'text-white');
+        icon.textContent = 'ℹ️';
+      }
+
+      box.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add('hidden'), 3200);
+    }
+
+    /**
+     * 剪貼簿複製工具 (相容 iFrame 與所有手機瀏覽器)
+     */
+    function copyToClipboard(text, successMsg) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('複製失敗，請手動選取狀態碼複製', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    /**
+     * UTF-8 安全 Base64 編碼：將遊戲狀態壓縮為緊湊的接力狀態碼
+     * 格式加上 "GIFT:" 前綴，方便從整段群組訊息中自動精準辨識擷取
+     */
+    function encodeStateCode(stateObj) {
+      const jsonStr = JSON.stringify(stateObj);
+      const bytes = new TextEncoder().encode(jsonStr);
+      let binStr = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binStr += String.fromCharCode(bytes[i]);
+      }
+      return 'GIFT:' + btoa(binStr);
+    }
+
+    /**
+     * UTF-8 安全 Base64 解碼：支援使用者直接貼上「整段群組訊息」或「純代碼」
+     */
+    function decodeStateCode(rawInput) {
+      if (!rawInput || !rawInput.trim()) return null;
+      let token = rawInput.trim();
+
+      // 若使用者貼上整段群組訊息，自動從中抓取 GIFT: 開頭的代碼
+      const match = token.match(/GIFT:[A-Za-z0-9+/=]+/);
+      if (match) {
+        token = match[0];
+      }
+
+      if (token.startsWith('GIFT:')) {
+        token = token.slice(5);
+      }
+
+      try {
+        const binStr = atob(token);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) {
+          bytes[i] = binStr.charCodeAt(i);
+        }
+        const jsonStr = new TextDecoder().decode(bytes);
+        const parsed = JSON.parse(jsonStr);
+
+        // 驗證資料結構完整性
+        if (
+          parsed &&
+          Array.isArray(parsed.p) &&
+          Array.isArray(parsed.t) &&
+          Array.isArray(parsed.d) &&
+          parsed.p.length >= 3 &&
+          parsed.p.length === parsed.t.length &&
+          parsed.p.length === parsed.d.length
+        ) {
+          return parsed;
+        }
+        return null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    /**
+     * 數學錯位排列 (Derangement) 演算法
+     * 確保每個人抽到的對象不重複、絕對不是自己，且最後一人永遠有合法對象
+     */
+    function generateDerangementIndices(n) {
+      const indices = Array.from({ length: n }, (_, i) => i);
+      let isValid = false;
+      while (!isValid) {
+        for (let i = n - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [indices[i], indices[j]] = [indices[j], indices[i]];
+        }
+        isValid = indices.every((val, idx) => val !== idx);
+      }
+      return indices;
+    }
+
+    /**
+     * 產生標準化的「群組接力分享訊息」
+     */
+    function buildRelayShareMessage(stateObj) {
+      const code = encodeStateCode(stateObj);
+      const total = stateObj.p.length;
+      const drawnCount = stateObj.d.filter(x => x === 1).length;
+      const remainingCount = total - drawnCount;
+      const doneNames = stateObj.p.filter((_, i) => stateObj.d[i] === 1);
+      const pendingNames = stateObj.p.filter((_, i) => stateObj.d[i] === 0);
+
+      if (remainingCount === 0) {
+        return `🎄【派對交換禮物抽籤・全員完成！】🎄\n✅ 所有人（${stateObj.p.join('、')}）都已抽出送禮對象！\n\n最終存檔狀態碼（忘記對象可貼回網頁查詢）：\n${code}`;
+      }
+
+      return `🎁【派對交換禮物・接力抽籤進度】🎁\n✅ 已完成抽籤：${doneNames.length > 0 ? doneNames.join('、') : '尚無'}\n⏳ 尚未抽籤：${pendingNames.join('、')}（籤池剩餘 ${remainingCount} / ${total} 個名額）\n\n👇 請複製整段訊息，打開抽籤網頁貼上即可接力抽籤：\n${code}`;
+    }
+
+    // ==========================================
+    // 首頁分頁切換與建立名單管理
+    // ==========================================
+    tabRelay.addEventListener('click', () => {
+      tabRelay.className = 'py-2.5 px-3 rounded-xl font-bold text-sm transition-all bg-white text-pineGreen shadow-xs';
+      tabCreate.className = 'py-2.5 px-3 rounded-xl font-bold text-sm transition-all text-stone-500 hover:text-stone-800';
+      panelRelay.classList.remove('hidden');
+      panelCreate.classList.add('hidden');
+    });
+
+    tabCreate.addEventListener('click', () => {
+      tabCreate.className = 'py-2.5 px-3 rounded-xl font-bold text-sm transition-all bg-white text-coralRed shadow-xs';
+      tabRelay.className = 'py-2.5 px-3 rounded-xl font-bold text-sm transition-all text-stone-500 hover:text-stone-800';
+      panelCreate.classList.remove('hidden');
+      panelRelay.classList.add('hidden');
+    });
+
+    function updateMemberRowsUI() {
+      const rows = createNamesList.querySelectorAll('.member-input-row');
+      createCountBadge.textContent = `${rows.length} 人`;
+      rows.forEach((row, idx) => {
+        row.querySelector('.idx-label').textContent = `${idx + 1}.`;
+        const delBtn = row.querySelector('.del-member-btn');
+        if (rows.length <= 3) {
+          delBtn.disabled = true;
+          delBtn.classList.add('opacity-25', 'cursor-not-allowed');
+        } else {
+          delBtn.disabled = false;
+          delBtn.classList.remove('opacity-25', 'cursor-not-allowed');
+        }
+      });
+    }
+
+    function addMemberInput(defaultVal = '') {
+      const row = document.createElement('div');
+      row.className = 'member-input-row flex items-center gap-2';
+      row.innerHTML = `
+        <span class="idx-label w-5 text-right text-xs font-bold text-stone-400">1.</span>
+        <input 
+          type="text" 
+          value="${defaultVal}" 
+          placeholder="輸入參加者名字..." 
+          maxlength="16"
+          class="member-name-field flex-1 py-2.5 px-3.5 rounded-xl bg-stone-50 border border-stone-200 focus:bg-white focus:border-pineGreen outline-none text-sm font-medium"
+        />
+        <button type="button" class="del-member-btn p-2 text-stone-400 hover:text-coralRed rounded-lg transition-colors" title="移除">
+          ✕
+        </button>
+      `;
+      row.querySelector('.del-member-btn').addEventListener('click', () => {
+        if (createNamesList.querySelectorAll('.member-input-row').length > 3) {
+          row.remove();
+          updateMemberRowsUI();
+        }
+      });
+      createNamesList.appendChild(row);
+      updateMemberRowsUI();
+    }
+
+    // 預設 4 位參加者輸入欄位
+    ["小明", "小華", "阿傑", "美美"].forEach(name => addMemberInput(name));
+
+    btnAddMember.addEventListener('click', () => {
+      addMemberInput('');
+      const inputs = createNamesList.querySelectorAll('.member-name-field');
+      inputs[inputs.length - 1]?.focus();
+    });
+
+    btnClearRelay.addEventListener('click', () => {
+      inputRelayCode.value = '';
+      inputRelayCode.focus();
+    });
+
+    // ==========================================
+    // Step 1: 發起新抽籤
+    // ==========================================
+    btnCreateDraw.addEventListener('click', () => {
+      const names = Array.from(createNamesList.querySelectorAll('.member-name-field'))
+        .map(el => el.value.trim())
+        .filter(Boolean);
+
+      if (names.length < 3) {
+        showToast('交換禮物至少需要 3 位參加者喔！', 'error');
+        return;
+      }
+
+      if (new Set(names).size !== names.length) {
+        showToast('參加者名字不可重複，請加上暱稱區分！', 'error');
+        return;
+      }
+
+      const derangedTargets = generateDerangementIndices(names.length);
+      gameState = {
+        p: names,
+        t: derangedTargets,
+        d: new Array(names.length).fill(0)
+      };
+
+      showToast('已建立新抽籤！請先點選你自己的名字抽籤', 'success');
+      enterLobbyView();
+    });
+
+    // ==========================================
+    // Step 2: 貼上狀態碼載入抽籤進度
+    // ==========================================
+    btnLoadRelay.addEventListener('click', () => {
+      const decoded = decodeStateCode(inputRelayCode.value);
+      if (!decoded) {
+        showToast('狀態碼格式不正確或已損毀，請重新複製完整代碼！', 'error');
+        return;
+      }
+      gameState = decoded;
+      showToast('已成功載入最新籤池進度！', 'success');
+      enterLobbyView();
+    });
+
+    // ==========================================
+    // 抽籤大廳視圖 (Lobby View)
+    // ==========================================
+    function enterLobbyView() {
+      viewHome.classList.add('hidden');
+      viewPersonal.classList.add('hidden');
+      viewLobby.classList.remove('hidden');
+      renderLobby();
+    }
+
+    function renderLobby() {
+      if (!gameState) return;
+
+      const total = gameState.p.length;
+      const drawnCount = gameState.d.filter(x => x === 1).length;
+      const remainingCount = total - drawnCount;
+      const percent = Math.round((drawnCount / total) * 100);
+
+      lobbyPoolCount.textContent = remainingCount > 0
+        ? `籤池剩餘：${remainingCount} / ${total} 個名額`
+        : `🎉 全員抽籤已完成！`;
+
+      lobbyProgressBar.style.width = `${percent}%`;
+      lobbyDrawnSummary.textContent = `已完成：${drawnCount} 人`;
+      lobbyUndrawnSummary.textContent = `待抽籤：${remainingCount} 人`;
+
+      lobbyMembersGrid.innerHTML = '';
+
+      gameState.p.forEach((name, idx) => {
+        const isDrawn = gameState.d[idx] === 1;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+
+        if (isDrawn) {
+          btn.className = 'w-full p-4 rounded-2xl bg-stone-50 border border-stone-200 flex items-center justify-between transition-all hover:bg-stone-100 text-left';
+          btn.innerHTML = `
+            <div class="flex items-center gap-3">
+              <span class="w-8 h-8 rounded-full bg-emerald-100 text-pineGreen flex items-center justify-center font-bold text-sm">✅</span>
+              <div>
+                <div class="font-bold text-stone-700 text-base">${name}</div>
+                <div class="text-xs text-pineGreen font-medium">已完成抽籤（對象已從籤池剔除）</div>
+              </div>
+            </div>
+            <span class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-500">
+              查看已抽結果
+            </span>
+          `;
+        } else {
+          btn.className = 'w-full p-4 rounded-2xl bg-white border-2 border-stone-200 hover:border-coralRed hover:bg-red-50/30 active:scale-[0.99] flex items-center justify-between transition-all text-left shadow-xs';
+          btn.innerHTML = `
+            <div class="flex items-center gap-3">
+              <span class="w-8 h-8 rounded-full bg-softGold text-amber-800 border border-amber-200 flex items-center justify-center font-bold text-sm">🎁</span>
+              <div>
+                <div class="font-bold text-stone-800 text-base">${name}</div>
+                <div class="text-xs text-stone-400">尚未抽籤・點擊進入抽取</div>
+              </div>
+            </div>
+            <span class="text-xs font-bold px-3.5 py-2 rounded-xl bg-coralRed text-white shadow-xs">
+              我是本人 →
+            </span>
+          `;
+        }
+
+        btn.addEventListener('click', () => {
+          openIdentityModal(idx, isDrawn ? 'review' : 'draw');
+        });
+
+        lobbyMembersGrid.appendChild(btn);
+      });
+    }
+
+    btnCopyLobbyRelay.addEventListener('click', () => {
+      if (!gameState) return;
+      const msg = buildRelayShareMessage(gameState);
+      copyToClipboard(msg, '已複製最新狀態碼與進度訊息！');
+    });
+
+    btnBackHome.addEventListener('click', () => {
+      viewLobby.classList.add('hidden');
+      viewPersonal.classList.add('hidden');
+      viewHome.classList.remove('hidden');
+    });
+
+    // ==========================================
+    // 身分確認 / 查看已抽結果彈窗
+    // ==========================================
+    function openIdentityModal(idx, mode) {
+      selectedPersonIdx = idx;
+      modalMode = mode;
+      const personName = gameState.p[idx];
+
+      if (mode === 'review') {
+        modalEmoji.textContent = '🔒';
+        modalTitle.innerHTML = `查看「<span class="text-pineGreen">${personName}</span>」的已抽結果？`;
+        modalDesc.textContent = '請確認你是本人（或協助查詢），避免不小心劇透其他朋友的送禮對象喔！';
+        modalConfirmBtn.textContent = '確認查看結果';
+      } else {
+        modalEmoji.textContent = '🕵️';
+        modalTitle.innerHTML = `確定你是「<span class="text-coralRed">${personName}</span>」本人嗎？`;
+        modalDesc.textContent = '為保持派對驚喜與公平，請勿代抽或偷看其他朋友的抽籤結果喔！';
+        modalConfirmBtn.textContent = '是的，是我本人';
+      }
+
+      confirmModal.classList.remove('hidden');
+    }
+
+    modalCancelBtn.addEventListener('click', () => {
+      confirmModal.classList.add('hidden');
+      selectedPersonIdx = null;
+    });
+
+    modalConfirmBtn.addEventListener('click', () => {
+      confirmModal.classList.add('hidden');
+      if (selectedPersonIdx !== null) {
+        viewLobby.classList.add('hidden');
+        viewPersonal.classList.remove('hidden');
+        renderPersonalView(selectedPersonIdx);
+      }
+    });
+
+    // ==========================================
+    // 個人抽籤視圖與動態逐一剔除動畫
+    // ==========================================
+    function renderPersonalView(idx) {
+      const myName = gameState.p[idx];
+      const targetIdx = gameState.t[idx];
+      const targetName = gameState.p[targetIdx];
+      const isDrawn = gameState.d[idx] === 1;
+
+      personalUserName.textContent = myName;
+      btnDrawName.textContent = myName;
+      personalResultTarget.textContent = `【${targetName}】`;
+
+      // 計算目前在籤池中、且非本人的剩餘有效候選人
+      const alreadyTakenTargetIndices = new Set();
+      gameState.d.forEach((status, personIdx) => {
+        if (status === 1) {
+          alreadyTakenTargetIndices.add(gameState.t[personIdx]);
+        }
+      });
+
+      const validRemainingNames = gameState.p.filter((_, personIdx) => {
+        return personIdx !== idx && !alreadyTakenTargetIndices.has(personIdx);
+      });
+
+      if (isDrawn) {
+        personalStageReady.classList.add('hidden');
+        personalStageRolling.classList.add('hidden');
+        personalStageDone.classList.remove('hidden');
+        updateRelayOutputSection();
+      } else {
+        personalStageDone.classList.add('hidden');
+        personalStageRolling.classList.add('hidden');
+        personalStageReady.classList.remove('hidden');
+
+        personalPoolHint.innerHTML = `籤池已自動排除你本人與已被抽走的對象。<br/>目前你將從剩餘的 <strong class="text-coralRed text-base">${validRemainingNames.length} 位候選人</strong> 中抽出 1 位！`;
+      }
+    }
+
+    function updateRelayOutputSection() {
+      const total = gameState.p.length;
+      const drawnCount = gameState.d.filter(x => x === 1).length;
+      const remainingCount = total - drawnCount;
+      const updatedCode = encodeStateCode(gameState);
+
+      outputUpdatedCode.value = updatedCode;
+
+      if (remainingCount === 0) {
+        relayRemainingBadge.textContent = '🎉 全員完成';
+        relayInstructionText.textContent = '太棒了！所有人都已完成抽籤，你可以將最終存檔狀態碼傳回群組備份：';
+        btnCopyRelayMsg.innerHTML = '<span>📋 複製最終完成訊息（貼回群組）</span>';
+      } else {
+        relayRemainingBadge.textContent = `剩餘 ${remainingCount} 人未抽`;
+        relayInstructionText.textContent = '你的送禮對象已從籤池剔除！請點擊下方按鈕複製最新進度訊息並貼回群組，讓下一位朋友接力抽籤：';
+        btnCopyRelayMsg.innerHTML = '<span>📋 一鍵複製進度訊息（貼回群組給下一位）</span>';
+      }
+    }
+
+    /**
+     * 執行動態逐一剔除候選人動畫，並標記本人已完成抽籤
+     */
+    btnExecuteDraw.addEventListener('click', () => {
+      if (selectedPersonIdx === null || !gameState) return;
+      if (gameState.d[selectedPersonIdx] === 1) return;
+
+      const myIdx = selectedPersonIdx;
+      const targetIdx = gameState.t[myIdx];
+      const targetName = gameState.p[targetIdx];
+
+      // 取得目前尚未被抽走的候選人名單（排除自己）
+      const alreadyTakenTargetIndices = new Set();
+      gameState.d.forEach((status, personIdx) => {
+        if (status === 1) {
+          alreadyTakenTargetIndices.add(gameState.t[personIdx]);
+        }
+      });
+
+      let poolCandidates = gameState.p.filter((_, personIdx) => {
+        return personIdx !== myIdx && !alreadyTakenTargetIndices.has(personIdx);
+      });
+
+      if (!poolCandidates.includes(targetName)) {
+        poolCandidates.push(targetName);
+      }
+
+      // 立即更新狀態：標記此人已完成抽籤（其送禮對象正式從籤池剔除）
+      gameState.d[myIdx] = 1;
+
+      // 切換至動態剔除畫面
+      personalStageReady.classList.add('hidden');
+      personalStageRolling.classList.remove('hidden');
+
+      const distractors = poolCandidates.filter(n => n !== targetName).sort(() => Math.random() - 0.5);
+      const eliminatedSet = new Set();
+
+      function renderRollingPills() {
+        rollingCandidatesPills.innerHTML = '';
+        poolCandidates.forEach(name => {
+          const isOut = eliminatedSet.has(name);
+          const span = document.createElement('span');
+          span.className = isOut
+            ? 'px-3 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-400 line-through transition-all'
+            : 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-pineGreen border border-emerald-200 transition-all';
+          span.textContent = name;
+          rollingCandidatesPills.appendChild(span);
+        });
+      }
+
+      renderRollingPills();
+
+      const duration = 1450;
+      const stepMs = 85;
+      let elapsed = 0;
+
+      const timer = setInterval(() => {
+        elapsed += stepMs;
+        const progress = Math.min(elapsed / duration, 1);
+        const outCount = Math.floor(progress * distractors.length);
+
+        for (let i = 0; i < outCount; i++) {
+          eliminatedSet.add(distractors[i]);
+        }
+        renderRollingPills();
+
+        const alive = poolCandidates.filter(n => !eliminatedSet.has(n));
+        rollingDisplayName.textContent = alive[Math.floor(Math.random() * alive.length)] || targetName;
+
+        if (elapsed >= duration) {
+          clearInterval(timer);
+          distractors.forEach(d => eliminatedSet.add(d));
+          renderRollingPills();
+          rollingDisplayName.textContent = targetName;
+
+          setTimeout(() => {
+            personalStageRolling.classList.add('hidden');
+            personalStageDone.classList.remove('hidden');
+            updateRelayOutputSection();
+            showToast('抽籤完成！請記得複製最新進度訊息傳回群組', 'success');
+          }, 350);
+        }
+      }, stepMs);
+    });
+
+    btnCopyRelayMsg.addEventListener('click', () => {
+      if (!gameState) return;
+      const shareMsg = buildRelayShareMessage(gameState);
+      copyToClipboard(shareMsg, '已複製最新進度訊息！請貼回群組給下一位朋友');
+    });
+
+    btnBackToLobby.addEventListener('click', () => {
+      selectedPersonIdx = null;
+      enterLobbyView();
+    });
+  </script>
+</body>
+</html>
